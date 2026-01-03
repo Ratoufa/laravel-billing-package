@@ -35,8 +35,8 @@ final class FedaPayProvider extends AbstractProvider implements MobileMoneyProvi
     {
         parent::__construct($config);
 
-        $this->mobileMoneyDetector = new MobileMoneyDetector;
-        $this->phoneFormatter = new PhoneNumberFormatter;
+        $this->mobileMoneyDetector = MobileMoneyDetector::create();
+        $this->phoneFormatter = PhoneNumberFormatter::create();
     }
 
     public function name(): string

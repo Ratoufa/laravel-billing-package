@@ -4,26 +4,26 @@ declare(strict_types=1);
 
 namespace Ratoufa\Billing\Providers\FedaPay;
 
+use Ratoufa\Billing\Services\PhoneNumberService;
+
 /**
  * Formats phone numbers for FedaPay API.
+ *
+ * Wrapper around PhoneNumberService for FedaPay-specific formatting.
  */
-final class PhoneNumberFormatter
+final readonly class PhoneNumberFormatter
 {
+    public function __construct(
+        private PhoneNumberService $phoneService,
+    ) {}
+
     /**
-     * Country code mappings.
-     *
-     * @var array<int|string, string>
+     * Create a new instance with default dependencies.
      */
-    private const array COUNTRY_CODES = [
-        229 => 'bj', // Benin
-        226 => 'bf', // Burkina Faso
-        225 => 'ci', // Côte d'Ivoire
-        223 => 'ml', // Mali
-        227 => 'ne', // Niger
-        221 => 'sn', // Senegal
-        228 => 'tg', // Togo
-        224 => 'gn', // Guinea
-    ];
+    public static function create(): self
+    {
+        return new self(PhoneNumberService::create());
+    }
 
     /**
      * Format a phone number for FedaPay API.
@@ -32,17 +32,7 @@ final class PhoneNumberFormatter
      */
     public function format(?string $phone): ?array
     {
-        if ($phone === null || $phone === '') {
-            return null;
-        }
-
-        $phone = $this->normalize($phone);
-        $country = $this->detectCountry($phone);
-
-        return [
-            'number' => $this->ensurePrefix($phone),
-            'country' => $country,
-        ];
+        return $this->phoneService->format($phone);
     }
 
     /**
@@ -50,9 +40,7 @@ final class PhoneNumberFormatter
      */
     public function normalize(string $phone): string
     {
-        $normalized = preg_replace('/[^0-9+]/', '', $phone);
-
-        return $normalized ?? '';
+        return $this->phoneService->normalize($phone);
     }
 
     /**
@@ -60,16 +48,9 @@ final class PhoneNumberFormatter
      */
     public function detectCountry(string $phone, string $default = 'tg'): string
     {
-        $phone = $this->normalize($phone);
-        $phone = mb_ltrim($phone, '+');
+        $this->phoneService->setDefaultCountry($default);
 
-        foreach (self::COUNTRY_CODES as $code => $country) {
-            if (str_starts_with($phone, (string) $code)) {
-                return $country;
-            }
-        }
-
-        return $default;
+        return $this->phoneService->detectCountry($phone);
     }
 
     /**
@@ -77,12 +58,6 @@ final class PhoneNumberFormatter
      */
     public function ensurePrefix(string $phone): string
     {
-        $phone = $this->normalize($phone);
-
-        if (! str_starts_with($phone, '+')) {
-            return '+'.$phone;
-        }
-
-        return $phone;
+        return $this->phoneService->ensurePrefix($phone);
     }
 }

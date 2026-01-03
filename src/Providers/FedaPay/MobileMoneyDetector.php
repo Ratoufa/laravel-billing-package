@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Ratoufa\Billing\Providers\FedaPay;
 
+use Ratoufa\Billing\Services\CarrierMapper;
+use Ratoufa\Billing\Services\PhoneNumberService;
+
 /**
  * Detects mobile money provider from phone number.
+ *
+ * Uses libphonenumber for carrier detection with fallback to prefix-based detection.
  */
-final class MobileMoneyDetector
+final readonly class MobileMoneyDetector
 {
     /**
      * Mobile money modes supported for USSD Push payments.
+     * Used as fallback when libphonenumber cannot detect the carrier.
      *
      * @var array<string, array{country: string, name: string, prefixes: array<int, string>}>
      */
@@ -18,6 +24,7 @@ final class MobileMoneyDetector
         // Benin
         'mtn_open' => ['country' => 'bj', 'name' => 'MTN Mobile Money', 'prefixes' => ['229']],
         'moov' => ['country' => 'bj', 'name' => 'Moov Money', 'prefixes' => ['229']],
+        'sbin' => ['country' => 'bj', 'name' => 'Celtiis', 'prefixes' => ['229']],
 
         // Togo
         'moov_tg' => ['country' => 'tg', 'name' => 'Moov Money Togo', 'prefixes' => ['22896', '22897', '22898', '22899']],
@@ -36,28 +43,45 @@ final class MobileMoneyDetector
         'mtn_open_gn' => ['country' => 'gn', 'name' => 'MTN Guinée', 'prefixes' => ['224']],
     ];
 
+    public function __construct(
+        private PhoneNumberService $phoneService,
+        private CarrierMapper $carrierMapper,
+    ) {}
+
+    /**
+     * Create a new instance with default dependencies.
+     */
+    public static function create(): self
+    {
+        return new self(
+            PhoneNumberService::create(),
+            new CarrierMapper(),
+        );
+    }
+
     /**
      * Detect the mobile money mode from a phone number.
      */
     public function detect(string $phoneNumber): ?string
     {
-        $phone = $this->normalizePhone($phoneNumber);
-
-        // Check against known prefixes
-        foreach (self::MODES as $mode => $config) {
-            foreach ($config['prefixes'] as $prefix) {
-                if (str_starts_with($phone, $prefix)) {
-                    return $mode;
-                }
+        // For Togo numbers, use prefix-based detection first (more accurate)
+        $country = $this->phoneService->detectCountry($phoneNumber);
+        if (mb_strtolower($country) === 'tg') {
+            $mode = $this->detectWithPrefixes($phoneNumber);
+            if ($mode !== null) {
+                return $mode;
             }
         }
 
-        // Special detection for Togo (228)
-        if (str_starts_with($phone, '228')) {
-            return $this->detectTogoProvider($phone);
+        // Try libphonenumber
+        $mode = $this->detectWithLibphonenumber($phoneNumber);
+
+        // Fallback to prefix-based detection for other countries
+        if ($mode === null) {
+            return $this->detectWithPrefixes($phoneNumber);
         }
 
-        return null;
+        return $mode;
     }
 
     /**
@@ -75,12 +99,13 @@ final class MobileMoneyDetector
      */
     public function getAvailableModes(?string $country = null): array
     {
-        $modes = [];
+        if ($country !== null) {
+            return $this->carrierMapper->getModesForCountry($country);
+        }
 
+        $modes = [];
         foreach (self::MODES as $mode => $config) {
-            if ($country === null || $config['country'] === mb_strtolower($country)) {
-                $modes[$mode] = $config['name'];
-            }
+            $modes[$mode] = $config['name'];
         }
 
         return $modes;
@@ -101,7 +126,7 @@ final class MobileMoneyDetector
      */
     public function getModeName(string $mode): ?string
     {
-        return self::MODES[$mode]['name'] ?? null;
+        return $this->carrierMapper->getModeName($mode) ?? self::MODES[$mode]['name'] ?? null;
     }
 
     /**
@@ -109,7 +134,56 @@ final class MobileMoneyDetector
      */
     public function isValidMode(string $mode): bool
     {
+        if ($this->carrierMapper->isValidMode($mode)) {
+            return true;
+        }
+
         return isset(self::MODES[$mode]);
+    }
+
+    /**
+     * Detect using libphonenumber carrier detection.
+     */
+    private function detectWithLibphonenumber(string $phoneNumber): ?string
+    {
+        $carrier = $this->phoneService->detectCarrier($phoneNumber);
+
+        if ($carrier === null) {
+            return null;
+        }
+
+        $country = $this->phoneService->detectCountry($phoneNumber);
+
+        return $this->carrierMapper->getFedaPayMode($carrier, $country);
+    }
+
+    /**
+     * Detect using prefix-based matching (fallback).
+     */
+    private function detectWithPrefixes(string $phoneNumber): ?string
+    {
+        $phone = $this->normalizePhone($phoneNumber);
+
+        // Check against known prefixes
+        foreach (self::MODES as $mode => $config) {
+            foreach ($config['prefixes'] as $prefix) {
+                if (str_starts_with($phone, $prefix)) {
+                    // For countries with multiple operators, use specific logic
+                    if ($config['country'] === 'tg') {
+                        return $this->detectTogoProvider($phone);
+                    }
+
+                    return $mode;
+                }
+            }
+        }
+
+        // Special detection for Togo (228)
+        if (str_starts_with($phone, '228')) {
+            return $this->detectTogoProvider($phone);
+        }
+
+        return null;
     }
 
     /**

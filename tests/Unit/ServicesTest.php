@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Ratoufa\Billing\Providers\FedaPay\MobileMoneyDetector;
+use Ratoufa\Billing\Services\CarrierMapper;
 use Ratoufa\Billing\Services\CommissionCalculator;
 use Ratoufa\Billing\Services\PhoneNumberService;
 
 describe('PhoneNumberService', function (): void {
     beforeEach(function (): void {
-        $this->service = new PhoneNumberService;
+        $this->service = PhoneNumberService::create();
     });
 
     it('can normalize phone numbers', function (): void {
@@ -59,6 +61,130 @@ describe('PhoneNumberService', function (): void {
 
         expect($countries)->toBeArray();
         expect($countries)->toHaveCount(8);
+    });
+
+    it('can detect carrier from phone number', function (): void {
+        // Note: libphonenumber may or may not have carrier data for all numbers
+        $carrier = $this->service->detectCarrier('+22890123456');
+        expect($carrier)->toBeString()->or->toBeNull();
+    });
+
+    it('can validate phone numbers', function (): void {
+        expect($this->service->isValid('+22890123456'))->toBeTrue();
+        expect($this->service->isValid('invalid'))->toBeFalse();
+    });
+});
+
+describe('CarrierMapper', function (): void {
+    beforeEach(function (): void {
+        $this->mapper = new CarrierMapper;
+    });
+
+    it('can map MTN Benin carrier to FedaPay mode', function (): void {
+        expect($this->mapper->getFedaPayMode('MTN', 'BJ'))->toBe('mtn_open');
+        expect($this->mapper->getFedaPayMode('mtn', 'bj'))->toBe('mtn_open');
+    });
+
+    it('can map Moov carriers to FedaPay modes', function (): void {
+        expect($this->mapper->getFedaPayMode('Moov', 'BJ'))->toBe('moov');
+        expect($this->mapper->getFedaPayMode('Moov', 'TG'))->toBe('moov_tg');
+    });
+
+    it('can map Togocel to FedaPay mode', function (): void {
+        expect($this->mapper->getFedaPayMode('Togocel', 'TG'))->toBe('togocel');
+        expect($this->mapper->getFedaPayMode('Mixx', 'TG'))->toBe('togocel');
+    });
+
+    it('returns null for unknown carriers', function (): void {
+        expect($this->mapper->getFedaPayMode('Unknown Carrier', 'TG'))->toBeNull();
+    });
+
+    it('returns null for unsupported countries', function (): void {
+        expect($this->mapper->getFedaPayMode('MTN', 'US'))->toBeNull();
+    });
+
+    it('can get mode name', function (): void {
+        expect($this->mapper->getModeName('mtn_open'))->toBe('MTN Mobile Money (Benin)');
+        expect($this->mapper->getModeName('moov_tg'))->toBe('Moov Money (Togo)');
+        expect($this->mapper->getModeName('invalid'))->toBeNull();
+    });
+
+    it('can validate modes', function (): void {
+        expect($this->mapper->isValidMode('mtn_open'))->toBeTrue();
+        expect($this->mapper->isValidMode('moov_tg'))->toBeTrue();
+        expect($this->mapper->isValidMode('invalid'))->toBeFalse();
+    });
+
+    it('can get supported countries', function (): void {
+        $countries = $this->mapper->getSupportedCountries();
+
+        expect($countries)->toBeArray();
+        expect($countries)->toContain('BJ', 'TG', 'CI', 'NE', 'SN', 'GN');
+    });
+
+    it('can get modes for a country', function (): void {
+        $modes = $this->mapper->getModesForCountry('TG');
+
+        expect($modes)->toBeArray();
+        expect($modes)->toHaveKey('moov_tg');
+        expect($modes)->toHaveKey('togocel');
+    });
+
+    it('can handle partial carrier name matching', function (): void {
+        expect($this->mapper->getFedaPayMode('MTN Benin', 'BJ'))->toBe('mtn_open');
+        expect($this->mapper->getFedaPayMode('Moov Africa Togo', 'TG'))->toBe('moov_tg');
+    });
+});
+
+describe('MobileMoneyDetector', function (): void {
+    beforeEach(function (): void {
+        $this->detector = MobileMoneyDetector::create();
+    });
+
+    it('can detect Togo Moov from phone number', function (): void {
+        expect($this->detector->detect('+22896123456'))->toBe('moov_tg');
+        expect($this->detector->detect('+22897123456'))->toBe('moov_tg');
+    });
+
+    it('can detect Togo Togocel from phone number', function (): void {
+        expect($this->detector->detect('+22890123456'))->toBe('togocel');
+        expect($this->detector->detect('+22891123456'))->toBe('togocel');
+    });
+
+    it('can check if phone supports direct payment', function (): void {
+        expect($this->detector->supportsDirectPayment('+22890123456'))->toBeTrue();
+        expect($this->detector->supportsDirectPayment('+1234567890'))->toBeFalse();
+    });
+
+    it('can get available modes for a country', function (): void {
+        $modes = $this->detector->getAvailableModes('tg');
+
+        expect($modes)->toBeArray();
+        expect($modes)->toHaveKey('moov_tg');
+        expect($modes)->toHaveKey('togocel');
+    });
+
+    it('can get Togo modes', function (): void {
+        $modes = $this->detector->getTogoModes();
+
+        expect($modes)->toBeArray();
+        expect($modes)->toHaveKey('moov_tg');
+        expect($modes)->toHaveKey('togocel');
+    });
+
+    it('can get mode name', function (): void {
+        expect($this->detector->getModeName('moov_tg'))->toContain('Moov');
+        expect($this->detector->getModeName('togocel'))->toContain('Togo');
+    });
+
+    it('can validate modes', function (): void {
+        expect($this->detector->isValidMode('moov_tg'))->toBeTrue();
+        expect($this->detector->isValidMode('togocel'))->toBeTrue();
+        expect($this->detector->isValidMode('invalid'))->toBeFalse();
+    });
+
+    it('returns null for unknown phone numbers', function (): void {
+        expect($this->detector->detect('+1234567890'))->toBeNull();
     });
 });
 

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Ratoufa\Billing;
 
+use libphonenumber\PhoneNumberToCarrierMapper;
+use libphonenumber\PhoneNumberUtil;
 use Ratoufa\Billing\Commands\InstallCommand;
 use Ratoufa\Billing\Commands\ProcessRecurringPaymentsCommand;
 use Ratoufa\Billing\Commands\ProcessScheduledPayoutsCommand;
+use Ratoufa\Billing\Services\CarrierMapper;
 use Ratoufa\Billing\Services\CommissionCalculator;
 use Ratoufa\Billing\Services\CommissionService;
 use Ratoufa\Billing\Services\InstantPayoutService;
+use Ratoufa\Billing\Services\PhoneNumberService;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -32,7 +36,25 @@ final class BillingServiceProvider extends PackageServiceProvider
 
         $this->app->alias(BillingManager::class, 'billing');
 
+        $this->registerPhoneServices();
         $this->registerMarketplaceServices();
+    }
+
+    private function registerPhoneServices(): void
+    {
+        $this->app->singleton(PhoneNumberUtil::class, fn (): PhoneNumberUtil => PhoneNumberUtil::getInstance());
+
+        $this->app->singleton(
+            PhoneNumberToCarrierMapper::class,
+            fn (): PhoneNumberToCarrierMapper => PhoneNumberToCarrierMapper::getInstance()
+        );
+
+        $this->app->singleton(CarrierMapper::class);
+
+        $this->app->singleton(PhoneNumberService::class, fn ($app): PhoneNumberService => new PhoneNumberService(
+            $app->make(PhoneNumberUtil::class),
+            $app->make(PhoneNumberToCarrierMapper::class),
+        ));
     }
 
     private function registerMarketplaceServices(): void

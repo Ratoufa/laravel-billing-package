@@ -13,7 +13,9 @@
             "jour",
             "mois",
             "unpause",
-            "transactionable"
+            "transactionable",
+            "libphonenumber",
+            "util"
         ],
         "paths": []
     }

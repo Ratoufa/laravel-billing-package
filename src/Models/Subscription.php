@@ -127,6 +127,7 @@ final class Subscription extends Model
         if ($this->active()) {
             return true;
         }
+
         if ($this->onTrial()) {
             return true;
         }

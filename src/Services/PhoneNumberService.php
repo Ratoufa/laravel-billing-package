@@ -4,31 +4,44 @@ declare(strict_types=1);
 
 namespace Ratoufa\Billing\Services;
 
+use libphonenumber\NumberParseException;
+use libphonenumber\PhoneNumber;
+use libphonenumber\PhoneNumberFormat;
+use libphonenumber\PhoneNumberToCarrierMapper;
+use libphonenumber\PhoneNumberUtil;
+
 /**
- * Service for handling West African phone numbers.
+ * Service for handling phone numbers using libphonenumber.
  */
 final class PhoneNumberService
 {
     /**
-     * Country code mappings for West African countries.
+     * West African country codes supported by the billing package.
      *
-     * @var array<int|string, string>
+     * @var array<int, string>
      */
-    private const array COUNTRY_CODES = [
-        229 => 'bj', // Benin
-        226 => 'bf', // Burkina Faso
-        225 => 'ci', // Côte d'Ivoire
-        223 => 'ml', // Mali
-        227 => 'ne', // Niger
-        221 => 'sn', // Senegal
-        228 => 'tg', // Togo
-        224 => 'gn', // Guinea
-    ];
+    private const array SUPPORTED_COUNTRIES = ['BJ', 'BF', 'CI', 'ML', 'NE', 'SN', 'TG', 'GN'];
 
     /**
      * Default country code if none can be detected.
      */
-    private string $defaultCountry = 'tg';
+    private string $defaultCountry = 'TG';
+
+    public function __construct(
+        private readonly PhoneNumberUtil $phoneUtil,
+        private readonly PhoneNumberToCarrierMapper $carrierMapper,
+    ) {}
+
+    /**
+     * Create a new instance with default dependencies.
+     */
+    public static function create(): self
+    {
+        return new self(
+            PhoneNumberUtil::getInstance(),
+            PhoneNumberToCarrierMapper::getInstance(),
+        );
+    }
 
     /**
      * Format a phone number for API requests.
@@ -41,13 +54,29 @@ final class PhoneNumberService
             return null;
         }
 
-        $phone = $this->normalize($phone);
-        $country = $this->detectCountry($phone);
+        $parsed = $this->parse($phone);
+        if (! $parsed instanceof PhoneNumber) {
+            return null;
+        }
+
+        $country = $this->phoneUtil->getRegionCodeForNumber($parsed);
 
         return [
-            'number' => $this->ensurePrefix($phone),
-            'country' => $country,
+            'number' => $this->phoneUtil->format($parsed, PhoneNumberFormat::E164),
+            'country' => $country !== null ? mb_strtolower($country) : $this->defaultCountry,
         ];
+    }
+
+    /**
+     * Parse a phone number string into a PhoneNumber object.
+     */
+    public function parse(string $phone): ?PhoneNumber
+    {
+        try {
+            return $this->phoneUtil->parse($phone, $this->defaultCountry);
+        } catch (NumberParseException) {
+            return null;
+        }
     }
 
     /**
@@ -65,30 +94,66 @@ final class PhoneNumberService
      */
     public function detectCountry(string $phone): string
     {
-        $phone = $this->normalize($phone);
-        $phone = mb_ltrim($phone, '+');
+        $parsed = $this->parse($phone);
 
-        foreach (self::COUNTRY_CODES as $code => $country) {
-            if (str_starts_with($phone, (string) $code)) {
-                return $country;
-            }
+        if (! $parsed instanceof PhoneNumber) {
+            return mb_strtolower($this->defaultCountry);
         }
 
-        return $this->defaultCountry;
+        $regionCode = $this->phoneUtil->getRegionCodeForNumber($parsed);
+
+        return $regionCode !== null ? mb_strtolower($regionCode) : mb_strtolower($this->defaultCountry);
     }
 
     /**
-     * Ensure the phone number has a + prefix.
+     * Detect the carrier name from a phone number.
+     */
+    public function detectCarrier(string $phone): ?string
+    {
+        $parsed = $this->parse($phone);
+
+        if (! $parsed instanceof PhoneNumber) {
+            return null;
+        }
+
+        $carrier = $this->carrierMapper->getNameForNumber($parsed, 'en');
+
+        return $carrier !== '' ? $carrier : null;
+    }
+
+    /**
+     * Ensure the phone number has a + prefix (E.164 format).
      */
     public function ensurePrefix(string $phone): string
     {
-        $phone = $this->normalize($phone);
+        $parsed = $this->parse($phone);
 
-        if (! str_starts_with($phone, '+')) {
-            return '+'.$phone;
+        if ($parsed instanceof PhoneNumber) {
+            return $this->phoneUtil->format($parsed, PhoneNumberFormat::E164);
         }
 
-        return $phone;
+        // Fallback to simple normalization
+        $normalized = $this->normalize($phone);
+
+        if (! str_starts_with($normalized, '+')) {
+            return '+'.$normalized;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Check if a phone number is valid.
+     */
+    public function isValid(string $phone): bool
+    {
+        $parsed = $this->parse($phone);
+
+        if (! $parsed instanceof PhoneNumber) {
+            return false;
+        }
+
+        return $this->phoneUtil->isValidNumber($parsed);
     }
 
     /**
@@ -96,10 +161,20 @@ final class PhoneNumberService
      */
     public function isValidWestAfrican(string $phone): bool
     {
-        $phone = $this->normalize($phone);
-        $phone = mb_ltrim($phone, '+');
+        $parsed = $this->parse($phone);
 
-        return array_any(array_keys(self::COUNTRY_CODES), fn ($code): bool => str_starts_with($phone, (string) $code));
+        if (! $parsed instanceof PhoneNumber) {
+            return false;
+        }
+
+        $regionCode = $this->phoneUtil->getRegionCodeForNumber($parsed);
+
+        if ($regionCode === null) {
+            return false;
+        }
+
+        return in_array(mb_strtoupper($regionCode), self::SUPPORTED_COUNTRIES, true)
+            && $this->phoneUtil->isValidNumber($parsed);
     }
 
     /**
@@ -107,18 +182,18 @@ final class PhoneNumberService
      */
     public function setDefaultCountry(string $country): self
     {
-        $this->defaultCountry = $country;
+        $this->defaultCountry = mb_strtoupper($country);
 
         return $this;
     }
 
     /**
-     * Get all supported country codes.
+     * Get all supported countries.
      *
-     * @return array<int|string, string>
+     * @return array<int, string>
      */
     public function getSupportedCountries(): array
     {
-        return self::COUNTRY_CODES;
+        return self::SUPPORTED_COUNTRIES;
     }
 }
