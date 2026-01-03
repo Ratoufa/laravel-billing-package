@@ -109,4 +109,9 @@ interface CommissionableContract
      * Determine if a payout can be requested.
      */
     public function canRequestPayout(): bool;
+
+    /**
+     * Check if this entity has a pending payout.
+     */
+    public function hasPendingPayout(): bool;
 }
