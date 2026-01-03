@@ -1,6 +1,8 @@
 <?php
 
-namespace VendorName\Skeleton\Database\Factories;
+declare(strict_types=1);
+
+namespace Ratoufa\Billing\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 
