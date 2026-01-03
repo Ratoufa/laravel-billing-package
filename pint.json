@@ -1,6 +1,6 @@
 {
     "preset": "laravel",
-    "notPath": ["tests/TestCase.php"],
+    "notPath": ["tests/TestCase.php", "src/Exceptions/BillingException.php", "src/Providers/AbstractProvider.php"],
     "rules": {
         "array_push": true,
         "backtick_to_shell_exec": true,

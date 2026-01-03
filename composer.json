@@ -1,10 +1,21 @@
 {
     "name": "ratoufa/laravel-billing",
-    "description": "This is my package laravel-billing",
+    "description": "A Laravel billing package for payments and subscriptions with FedaPay integration. Supports Mobile Money (MTN, Moov, Togocel), one-time payments, recurring subscriptions, and marketplace features with commissions and payouts for West African markets.",
     "keywords": [
-        "Ratoufa",
         "laravel",
-        "laravel-billing"
+        "billing",
+        "payments",
+        "subscriptions",
+        "fedapay",
+        "mobile-money",
+        "mtn",
+        "moov",
+        "xof",
+        "west-africa",
+        "marketplace",
+        "commissions",
+        "payouts",
+        "saas"
     ],
     "homepage": "https://github.com/ratoufa/laravel-billing",
     "license": "MIT",
@@ -18,7 +29,9 @@
     "require": {
         "php": "^8.4",
         "spatie/laravel-package-tools": "^1.16",
-        "illuminate/contracts": "^11.0||^12.0"
+        "illuminate/contracts": "^11.0||^12.0",
+        "fedapay/fedapay-php": "^0.4",
+        "laravel/prompts": "^0.3"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",

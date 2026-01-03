@@ -3,10 +3,17 @@
     "ignore": {
         "words": [
             "php",
-            "afrik",
-            "afriksms",
-            "twilio",
-            "whatsapp"
+            "commissionable",
+            "feda",
+            "fedapay",
+            "ussd",
+            "moov",
+            "togocel",
+            "mtn",
+            "jour",
+            "mois",
+            "unpause",
+            "transactionable"
         ],
         "paths": []
     }

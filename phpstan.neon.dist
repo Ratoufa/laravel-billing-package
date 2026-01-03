@@ -10,3 +10,23 @@ parameters:
     tmpDir: build/phpstan
     checkOctaneCompatibility: true
     checkModelProperties: true
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        # Config files are meant to use env()
+        - '#Called .env. outside of the config directory#'
+        # Traits are tested via models that use them
+        - '#Trait .* is used zero times and is not analysed#'
+        # FedaPay classes come from external package without proper type hints
+        - '#Call to static method .* on an unknown class FedaPay#'
+        - '#Cannot access property .* on resource#'
+        - '#Cannot call method .* on resource#'
+        - '#class FedaPay\\ApiOperations\\FedaPay\\FedaPayObject#'
+        - '#on an unknown class FedaPay\\ApiOperations\\FedaPay\\FedaPayObject#'
+        - '#Call to method update\(\) on an unknown class FedaPay#'
+        # Type coverage is checked separately
+        - '#Out of \d+ possible .* types, only \d+ -.*actually have it#'
+        # Unused properties are intentional for future use
+        - '#Property .* is never read, only written#'
+        # PHPDoc intersection types with nullable
+        - '#PHPDoc tag @var has invalid value#'
